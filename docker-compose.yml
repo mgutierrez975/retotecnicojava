@@ -1,0 +1,20 @@
+name: products-service
+
+services:
+  products:
+    image: products-service:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    environment:
+      SERVER_PORT: "8080"
+      SPRING_R2DBC_URL: r2dbc:h2:file:///./data/products
+    volumes:
+      - products-data:/app/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  products-data:

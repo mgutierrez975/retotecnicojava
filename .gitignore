@@ -1,0 +1,12 @@
+/target/
+/data/
+/.idea/
+/.vscode/
+*.iml
+*.log
+!/SDD/evidencias/**/*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

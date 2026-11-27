@@ -1,0 +1,1 @@
+{"timestamp":"2026-11-27T00:19:42.409662577Z","status":400,"code":"VALIDATION_ERROR","message":"La solicitud contiene valores inválidos","path":"/api/v1/products","violations":[{"field":"price","message":"Debe ser mayor o igual que 0.01"},{"field":"stock","message":"Debe ser mayor o igual que cero"}]}

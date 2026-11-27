@@ -1,0 +1,1 @@
+JAR ejecutable correcto. Puerto efímero 58545. GET /api/v1/products devuelve 404 esperado para fase 3. Proceso de prueba detenido al finalizar.

@@ -1,0 +1,18 @@
+products-1  | 
+products-1  |   .   ____          _            __ _ _
+products-1  |  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+products-1  | ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+products-1  |  \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+products-1  |   '  |____| .__|_| |_|_| |_\__, | / / / /
+products-1  |  =========|_|==============|___/=/_/_/_/
+products-1  | 
+products-1  |  :: Spring Boot ::               (v3.5.16)
+products-1  | 
+products-1  | 2026-11-27T00:08:17.321Z  INFO 1 --- [products-service] [           main] c.c.products.ProductsApplication         : Starting ProductsApplication v0.0.1-SNAPSHOT using Java 21.0.13.1 with PID 1 (/app/products-service.jar started by app in /app)
+products-1  | 2026-11-27T00:08:17.325Z  INFO 1 --- [products-service] [           main] c.c.products.ProductsApplication         : No active profile set, falling back to 1 default profile: "default"
+products-1  | 2026-11-27T00:08:17.923Z  INFO 1 --- [products-service] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data R2DBC repositories in DEFAULT mode.
+products-1  | 2026-11-27T00:08:18.026Z  INFO 1 --- [products-service] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 97 ms. Found 1 R2DBC repository interface.
+products-1  | 2026-11-27T00:08:19.395Z  INFO 1 --- [products-service] [           main] o.s.b.web.embedded.netty.NettyWebServer  : Netty started on port 8080 (http)
+products-1  | 2026-11-27T00:08:19.413Z  INFO 1 --- [products-service] [           main] c.c.products.ProductsApplication         : Started ProductsApplication in 2.568 seconds (process running for 3.096)
+products-1  | 2026-11-27T00:09:29.864Z  INFO 1 --- [products-service] [ionShutdownHook] o.s.b.w.embedded.netty.GracefulShutdown  : Commencing graceful shutdown. Waiting for active requests to complete
+products-1  | 2026-11-27T00:09:29.866Z  INFO 1 --- [products-service] [ netty-shutdown] o.s.b.w.embedded.netty.GracefulShutdown  : Graceful shutdown complete

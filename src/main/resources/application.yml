@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: products-service
+  main:
+    web-application-type: reactive
+  r2dbc:
+    url: r2dbc:h2:file:///./data/products
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      continue-on-error: false
+
+server:
+  port: ${SERVER_PORT:8080}

@@ -1,0 +1,12 @@
+{
+  "platform": "linux/amd64",
+  "javaVersion": "21.0.13.1+2-LTS",
+  "tests": 124,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "serviceLinesCovered": 48,
+  "serviceLinesMissed": 0,
+  "serviceLineCoveragePercent": 100,
+  "requiredPercent": 70
+}

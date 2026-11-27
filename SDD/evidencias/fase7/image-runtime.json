@@ -1,0 +1,43 @@
+{
+  "imageId": "sha256:d99f19f4b1566565a51067d3482d9f7f04d9304079ea2ae99d4d9233ced8287c",
+  "repoTags": [
+    "products-service:local"
+  ],
+  "platform": "linux/amd64",
+  "sizeBytes": 469237036,
+  "user": "10001:10001",
+  "workingDirectory": "/app",
+  "entrypoint": [
+    "java",
+    "-jar",
+    "/app/products-service.jar"
+  ],
+  "healthcheck": {
+    "Test": [
+      "CMD",
+      "curl",
+      "--fail",
+      "--silent",
+      "--show-error",
+      "--max-time",
+      "3",
+      "--output",
+      "/dev/null",
+      "http://localhost:8080/api/v1/products"
+    ],
+    "Interval": 10000000000,
+    "Timeout": 5000000000,
+    "StartPeriod": 20000000000,
+    "Retries": 5
+  },
+  "containerId": "9fd5abe1676516f2f3fd09f0f9b99e1d252513a37c021d60aab06794c8a85595",
+  "healthStatus": "healthy",
+  "mounts": [
+    {
+      "Type": "volume",
+      "Name": "products-service_products-data",
+      "Destination": "/app/data"
+    }
+  ],
+  "runtimeOnly": true
+}

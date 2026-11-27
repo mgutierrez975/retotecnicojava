@@ -1,0 +1,1 @@
+{"timestamp":"2026-11-27T00:19:42.322851148Z","status":409,"code":"SKU_ALREADY_EXISTS","message":"El SKU ya pertenece a otro producto","path":"/api/v1/products","violations":[]}

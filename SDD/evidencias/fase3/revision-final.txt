@@ -1,0 +1,9 @@
+Revisión final fase 3: CORRECTA.
+Fuentes Java sin comentarios ni Javadoc. POM sin comentarios XML.
+Boot 3.5.16 y release 21 fijados; clase compilada major 65.
+Dependencias WebFlux, Spring Data R2DBC, H2, JUnit 5 y Mockito verificadas.
+Sin starter-web, WebMVC, starter-jdbc, JPA ni Hibernate. spring-jdbc aparece transitivamente como parte de Spring Data; no se configura ni utiliza JDBC para acceso a datos.
+Dos pruebas de infraestructura correctas; JAR ejecutable e informe JaCoCo presentes.
+Wrapper Windows sin Maven global y lanzador POSIX por Git sh comprobados.
+Contrato HTTP de negocio sin cambios.
+Persistencia, CRUD, cobertura de servicios y Docker pendientes.

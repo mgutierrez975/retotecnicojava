@@ -1,0 +1,12 @@
+Revisión final de fase 8: CORRECTA.
+README, cinco operaciones cURL y cuerpos JSON presentes; diez solicitudes cURL comprobadas.
+Instancia temporal retirada; servicio original conservado.
+PDF original conservado sin cambios, 16 requisitos trazados y archivos obligatorios presentes.
+Fuentes Java, pruebas y scripts propios sin comentarios ni Javadoc.
+Sin llamadas bloqueantes explícitas, subscribe manual o JDBC en el código de aplicación.
+Contrato OpenAPI: cinco operaciones, referencias resueltas y enlaces de documentación existentes.
+Evidencia vigente de Linux/Java 21: 124 pruebas y 100 % de líneas de servicios (48/48).
+Repositorio local preparado; target, data, entorno e IDE excluidos. Wrapper con permiso de ejecución y archivos legales.
+Diferencias staged de fuentes/documentación sin problemas de formato; los logs históricos se conservan originales.
+El commit, estado limpio y paquete ZIP se comprueban después de guardar esta revisión, sin modificarla después del commit.
+Fases 0 a 8 completadas; no quedan tareas de implementación dentro del alcance.

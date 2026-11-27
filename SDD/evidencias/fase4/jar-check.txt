@@ -1,0 +1,1 @@
+JAR fase 4: arranque correcto, repositorio detectado, esquema inicializado y data/products.mv.db creado. Netty en puerto dinámico 59749. GET /api/v1/products devuelve 404 esperado antes del CRUD. Proceso de prueba detenido al finalizar.

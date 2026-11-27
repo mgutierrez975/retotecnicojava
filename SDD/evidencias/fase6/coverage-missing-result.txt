@@ -1,0 +1,1 @@
+Rechazo de datos JaCoCo ausentes comprobado. Código de salida Maven: 1. Archivo deliberadamente inexistente: target/coverage-missing-3956534ae773426ba196dbda4fb1e2f2.exec. No se borraron ni movieron datos de cobertura.

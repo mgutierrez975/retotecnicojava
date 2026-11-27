@@ -1,0 +1,1 @@
+JAR fase 5: POST 201, GET colección 200, GET ID 200, PUT 200, DELETE 204 y GET posterior 404. Location presente: /api/v1/products/1. Normalización y descripción omitida/null correctas. Base H2 aislada en C:\tmp\backend-reactive-phase5\2141d02c3ab043c9a1d13f63a9fa758c; no se modificó data/products.mv.db. Proceso de prueba detenido al finalizar.

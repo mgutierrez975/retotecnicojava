@@ -1,0 +1,16 @@
+products-1  | 
+products-1  |   .   ____          _            __ _ _
+products-1  |  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+products-1  | ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+products-1  |  \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+products-1  |   '  |____| .__|_| |_|_| |_\__, | / / / /
+products-1  |  =========|_|==============|___/=/_/_/_/
+products-1  | 
+products-1  |  :: Spring Boot ::               (v3.5.16)
+products-1  | 
+products-1  | 2026-11-27T00:09:33.784Z  INFO 1 --- [products-service] [           main] c.c.products.ProductsApplication         : Starting ProductsApplication v0.0.1-SNAPSHOT using Java 21.0.13.1 with PID 1 (/app/products-service.jar started by app in /app)
+products-1  | 2026-11-27T00:09:33.787Z  INFO 1 --- [products-service] [           main] c.c.products.ProductsApplication         : No active profile set, falling back to 1 default profile: "default"
+products-1  | 2026-11-27T00:09:34.422Z  INFO 1 --- [products-service] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data R2DBC repositories in DEFAULT mode.
+products-1  | 2026-11-27T00:09:34.527Z  INFO 1 --- [products-service] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 100 ms. Found 1 R2DBC repository interface.
+products-1  | 2026-11-27T00:09:36.061Z  INFO 1 --- [products-service] [           main] o.s.b.web.embedded.netty.NettyWebServer  : Netty started on port 8080 (http)
+products-1  | 2026-11-27T00:09:36.073Z  INFO 1 --- [products-service] [           main] c.c.products.ProductsApplication         : Started ProductsApplication in 2.747 seconds (process running for 3.238)
