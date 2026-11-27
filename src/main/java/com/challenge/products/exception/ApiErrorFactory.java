@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,6 +44,10 @@ public class ApiErrorFactory {
             status = 409;
             code = "SKU_ALREADY_EXISTS";
             message = error.getMessage();
+        } else if (error instanceof OptimisticLockingFailureException) {
+            status = 409;
+            code = "PRODUCT_CONFLICT";
+            message = "El producto cambió durante la operación; vuelve a consultarlo";
         } else if (error instanceof ResponseStatusException responseError) {
             status = responseError.getStatusCode().value();
             headers.putAll(responseError.getHeaders());

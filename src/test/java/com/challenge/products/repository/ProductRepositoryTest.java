@@ -1,6 +1,7 @@
 package com.challenge.products.repository;
 
 import com.challenge.products.model.Product;
+import com.challenge.products.model.ProductDraft;
 import io.r2dbc.spi.R2dbcException;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -14,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.data.r2dbc.DataR2dbcTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Signal;
@@ -49,7 +51,8 @@ class ProductRepositoryTest {
         StepVerifier.create(result)
                 .assertNext(saved -> {
                     assertThat(saved.getId()).isPositive();
-                    assertThat(saved).usingRecursiveComparison().ignoringFields("id").isEqualTo(original);
+                    assertThat(saved.getVersion()).isZero();
+                    assertThat(saved).usingRecursiveComparison().ignoringFields("id", "version").isEqualTo(original);
                 })
                 .expectComplete().verify(TIMEOUT);
     }
@@ -70,7 +73,7 @@ class ProductRepositoryTest {
 
     @Test
     void returnsEmptyForAnEmptyCatalogAndMissingId() {
-        StepVerifier.create(repository.findAllByOrderByIdAsc()).expectComplete().verify(TIMEOUT);
+        StepVerifier.create(repository.findAllByEstadoTrueOrderByIdAsc()).expectComplete().verify(TIMEOUT);
         StepVerifier.create(repository.findById(Long.MAX_VALUE)).expectComplete().verify(TIMEOUT);
     }
 
@@ -78,7 +81,7 @@ class ProductRepositoryTest {
     void listsByIdRatherThanSku() {
         var result = repository.save(product("ZZZ-001"))
                 .then(repository.save(product("AAA-001")))
-                .thenMany(repository.findAllByOrderByIdAsc()).collectList();
+                .thenMany(repository.findAllByEstadoTrueOrderByIdAsc()).collectList();
 
         StepVerifier.create(result)
                 .assertNext(products -> {
@@ -118,9 +121,8 @@ class ProductRepositoryTest {
     @Test
     void replacesEveryEditableFieldAndBindsNullDescription() {
         var result = repository.save(product("OLD-001"))
-                .flatMap(saved -> repository.replaceById(saved.getId(), "NEW-001", "Reemplazo", null,
-                                new BigDecimal("0.01"), 0)
-                        .doOnNext(rows -> assertThat(rows).isEqualTo(1))
+                .flatMap(saved -> repository.save(saved.withDraft(new ProductDraft("NEW-001", "Reemplazo", null,
+                                new BigDecimal("0.01"), 0)))
                         .then(repository.findById(saved.getId())));
 
         StepVerifier.create(result)
@@ -138,8 +140,8 @@ class ProductRepositoryTest {
     @Test
     void allowsReplacingAProductWithoutChangingItsSku() {
         var result = repository.save(product("SAME-001"))
-                .flatMap(saved -> repository.replaceById(saved.getId(), saved.getSku(), "Nuevo nombre",
-                                saved.getDescription(), saved.getPrice(), saved.getStock())
+                .flatMap(saved -> repository.save(saved.withDraft(new ProductDraft(saved.getSku(), "Nuevo nombre",
+                                saved.getDescription(), saved.getPrice(), saved.getStock())))
                         .then(repository.findById(saved.getId())));
 
         StepVerifier.create(result)
@@ -151,8 +153,8 @@ class ProductRepositoryTest {
     void keepsOriginalDataWhenReplacementConflictsWithAnotherSku() {
         var setup = repository.save(product("FIRST-001"))
                 .flatMap(first -> repository.save(product("SECOND-001")).thenReturn(first));
-        var result = setup.flatMap(first -> repository.replaceById(first.getId(), "SECOND-001", "No guardar",
-                        null, new BigDecimal("1.00"), 99)
+        var result = setup.flatMap(first -> repository.save(first.withDraft(new ProductDraft("SECOND-001", "No guardar",
+                        null, new BigDecimal("1.00"), 99)))
                 .materialize()
                 .doOnNext(signal -> {
                     assertThat(signal.isOnError()).isTrue();
@@ -165,15 +167,44 @@ class ProductRepositoryTest {
     }
 
     @Test
-    void reportsDeletedRowsAndDoesNotRecreateAMissingProduct() {
-        var result = repository.save(product("DEL-001"))
-                .flatMapMany(saved -> repository.deleteProductById(saved.getId())
-                        .concatWith(repository.deleteProductById(saved.getId()))
-                        .concatWith(repository.replaceById(saved.getId(), "DEL-001", "Ausente", null,
-                                new BigDecimal("1.00"), 0)));
+    void retainsInactiveRowsAndFiltersThemInBothPublicQueries() {
+        var result = repository.save(product("OFF-001"))
+                .flatMap(saved -> repository.save(saved.withDraft(new ProductDraft(saved.getSku(), saved.getName(),
+                        saved.getDescription(), saved.getPrice(), saved.getStock(), false))))
+                .flatMap(inactive -> repository.findByIdAndEstadoTrue(inactive.getId()).hasElement()
+                        .doOnNext(found -> assertThat(found).isFalse())
+                        .then(repository.findById(inactive.getId())));
 
-        StepVerifier.create(result).expectNext(1, 0, 0).expectComplete().verify(TIMEOUT);
-        StepVerifier.create(repository.count()).expectNext(0L).expectComplete().verify(TIMEOUT);
+        StepVerifier.create(result).assertNext(stored -> assertThat(stored.isEstado()).isFalse())
+                .expectComplete().verify(TIMEOUT);
+        StepVerifier.create(repository.findAllByEstadoTrueOrderByIdAsc()).expectComplete().verify(TIMEOUT);
+        StepVerifier.create(repository.count()).expectNext(1L).expectComplete().verify(TIMEOUT);
+    }
+
+    @Test
+    void rejectsAStaleUpdateWithoutReactivatingAnInactiveProduct() {
+        var result = repository.save(product("STALE-001"))
+                .flatMap(original -> repository.save(original.withDraft(new ProductDraft(original.getSku(),
+                                original.getName(), original.getDescription(), original.getPrice(), original.getStock(), false)))
+                        .then(repository.save(original.withDraft(new ProductDraft(original.getSku(), "Obsoleto",
+                                original.getDescription(), original.getPrice(), original.getStock(), true)))));
+
+        StepVerifier.create(result).expectError(OptimisticLockingFailureException.class).verify(TIMEOUT);
+        StepVerifier.create(repository.findAll()).assertNext(stored -> {
+            assertThat(stored.isEstado()).isFalse();
+            assertThat(stored.getName()).isEqualTo("Teclado mecánico");
+        }).expectComplete().verify(TIMEOUT);
+    }
+
+    @Test
+    void keepsSkuReservedAfterDeactivation() {
+        var result = repository.save(product("RESERVED-001"))
+                .flatMap(saved -> repository.save(saved.withDraft(new ProductDraft(saved.getSku(), saved.getName(),
+                        saved.getDescription(), saved.getPrice(), saved.getStock(), false))))
+                .then(repository.save(product("RESERVED-001")));
+
+        StepVerifier.create(result).expectErrorSatisfies(ProductRepositoryTest::assertSkuConflict).verify(TIMEOUT);
+        StepVerifier.create(repository.count()).expectNext(1L).expectComplete().verify(TIMEOUT);
     }
 
     @ParameterizedTest

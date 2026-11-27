@@ -24,13 +24,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -118,7 +118,7 @@ class ProductServiceTest {
     void defersListingAndPreservesRepositoryOrder() {
         var first = product(1L);
         var second = product(2L);
-        when(repository.findAllByOrderByIdAsc()).thenReturn(Flux.just(first, second));
+        when(repository.findAllByEstadoTrueOrderByIdAsc()).thenReturn(Flux.just(first, second));
         var result = service.findAll();
         verifyNoInteractions(repository);
 
@@ -129,7 +129,7 @@ class ProductServiceTest {
     void propagatesAListFailureEvenAfterEmittingAnItem() {
         var first = product(1L);
         var failure = new IllegalStateException("storage failure");
-        when(repository.findAllByOrderByIdAsc()).thenReturn(Flux.just(first).concatWith(Mono.error(failure)));
+        when(repository.findAllByEstadoTrueOrderByIdAsc()).thenReturn(Flux.just(first).concatWith(Mono.error(failure)));
 
         StepVerifier.create(service.findAll()).expectNext(first)
                 .expectErrorMatches(error -> error == failure).verify(TIMEOUT);
@@ -137,15 +137,15 @@ class ProductServiceTest {
 
     @Test
     void emitsAnEmptyCatalogWithoutInventingAProduct() {
-        when(repository.findAllByOrderByIdAsc()).thenReturn(Flux.empty());
+        when(repository.findAllByEstadoTrueOrderByIdAsc()).thenReturn(Flux.empty());
         StepVerifier.create(service.findAll()).expectComplete().verify(TIMEOUT);
     }
 
     @Test
     void returnsExistingProductAndMapsMissingIdToNotFound() {
         var existing = product(10L);
-        when(repository.findById(10L)).thenReturn(Mono.just(existing));
-        when(repository.findById(11L)).thenReturn(Mono.empty());
+        when(repository.findByIdAndEstadoTrue(10L)).thenReturn(Mono.just(existing));
+        when(repository.findByIdAndEstadoTrue(11L)).thenReturn(Mono.empty());
 
         StepVerifier.create(service.findById(10L)).expectNext(existing).expectComplete().verify(TIMEOUT);
         StepVerifier.create(service.findById(11L)).expectError(ProductNotFoundException.class).verify(TIMEOUT);
@@ -154,7 +154,7 @@ class ProductServiceTest {
     @Test
     void propagatesReadFailureWithoutConvertingItToNotFound() {
         var failure = new IllegalStateException("storage failure");
-        when(repository.findById(10L)).thenReturn(Mono.error(failure));
+        when(repository.findByIdAndEstadoTrue(10L)).thenReturn(Mono.error(failure));
 
         StepVerifier.create(service.findById(10L)).expectErrorMatches(error -> error == failure).verify(TIMEOUT);
     }
@@ -164,17 +164,16 @@ class ProductServiceTest {
     void rejectsInvalidIdsBeforeAnyReadOrWrite(long id) {
         StepVerifier.create(service.findById(id)).expectError(ProductValidationException.class).verify(TIMEOUT);
         StepVerifier.create(service.replace(id, draft())).expectError(ProductValidationException.class).verify(TIMEOUT);
-        StepVerifier.create(service.delete(id)).expectError(ProductValidationException.class).verify(TIMEOUT);
+        StepVerifier.create(service.deactivate(id)).expectError(ProductValidationException.class).verify(TIMEOUT);
         verifyNoInteractions(repository);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"TEC-001", "NEW-001"})
-    void replacesAllFieldsPreservingIdAndWithoutAnInsertOrSecondRead(String sku) {
+    void replacesAllFieldsPreservingIdWithOneSave(String sku) {
         var replacement = new ProductDraft(sku, "Nuevo", null, new BigDecimal("9.99"), 5);
         when(repository.findById(10L)).thenReturn(Mono.just(product(10L)));
-        when(repository.replaceById(10L, sku, "Nuevo", null, new BigDecimal("9.99"), 5))
-                .thenReturn(Mono.just(1));
+        when(repository.save(any(Product.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
 
         StepVerifier.create(service.replace(10L, replacement)).assertNext(product -> {
             assertThat(product.getId()).isEqualTo(10L);
@@ -186,8 +185,10 @@ class ProductServiceTest {
         }).expectComplete().verify(TIMEOUT);
 
         verify(repository).findById(10L);
-        verify(repository).replaceById(10L, sku, "Nuevo", null, new BigDecimal("9.99"), 5);
-        verify(repository, never()).save(any());
+        var saved = ArgumentCaptor.forClass(Product.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getId()).isEqualTo(10L);
+        assertThat(saved.getValue().isEstado()).isTrue();
         verifyNoMoreInteractions(repository);
     }
 
@@ -202,12 +203,12 @@ class ProductServiceTest {
     }
 
     @Test
-    void reportsNotFoundIfProductDisappearedBetweenReadAndUpdate() {
-        stubReplacement(Mono.just(0));
+    void propagatesConcurrentReplacementConflict() {
+        stubReplacement(Mono.error(new OptimisticLockingFailureException("stale product")));
 
         StepVerifier.create(service.replace(10L, draft()))
-                .expectError(ProductNotFoundException.class).verify(TIMEOUT);
-        verify(repository, never()).save(any());
+                .expectError(OptimisticLockingFailureException.class).verify(TIMEOUT);
+        verify(repository).save(any(Product.class));
     }
 
     @Test
@@ -220,7 +221,7 @@ class ProductServiceTest {
                         .hasCause(failure))
                 .verify(TIMEOUT);
         verify(repository).findById(10L);
-        verify(repository).replaceById(10L, "TEC-001", "Teclado", "Español", new BigDecimal("1.00"), 0);
+        verify(repository).save(any(Product.class));
         verifyNoMoreInteractions(repository);
     }
 
@@ -233,23 +234,107 @@ class ProductServiceTest {
     }
 
     @Test
-    void completesDeleteOnlyWhenARowWasRemoved() {
-        when(repository.deleteProductById(10L)).thenReturn(Mono.just(1));
-        when(repository.deleteProductById(11L)).thenReturn(Mono.just(0));
+    void deactivatesWithAnUpdatePreservingIdAndVersion() {
+        var existing = new Product(10L, "TEC-001", "Teclado", "Español", new BigDecimal("1.00"), 0, true, 3L);
+        when(repository.findById(10L)).thenReturn(Mono.just(existing));
+        when(repository.save(any(Product.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        var inactive = new ProductDraft("TEC-001", "Teclado", "Español", new BigDecimal("1.00"), 0, false);
 
-        StepVerifier.create(service.delete(10L)).expectComplete().verify(TIMEOUT);
-        StepVerifier.create(service.delete(11L)).expectError(ProductNotFoundException.class).verify(TIMEOUT);
-        verify(repository).deleteProductById(10L);
-        verify(repository).deleteProductById(11L);
+        StepVerifier.create(service.replace(10L, inactive)).assertNext(product -> {
+            assertThat(product.isEstado()).isFalse();
+            assertThat(product.getId()).isEqualTo(10L);
+            assertThat(product.getVersion()).isEqualTo(3L);
+        }).expectComplete().verify(TIMEOUT);
+        verify(repository).findById(10L);
+        verify(repository).save(any(Product.class));
+        verifyNoMoreInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void createsWithTheRequestedState(boolean estado) {
+        when(repository.save(any(Product.class))).thenAnswer(invocation ->
+                Mono.just(invocation.getArgument(0, Product.class).withId(10L)));
+        var draft = new ProductDraft("TEC-001", "Teclado", null, BigDecimal.ONE, 0, estado);
+
+        StepVerifier.create(service.create(draft)).assertNext(product ->
+                assertThat(product.isEstado()).isEqualTo(estado)).expectComplete().verify(TIMEOUT);
+    }
+
+    @Test
+    void defersDeactivationAndPreservesAllFieldsAndVersion() {
+        var existing = new Product(10L, "TEC-001", "Teclado", "Español", new BigDecimal("1.00"), 7, true, 3L);
+        when(repository.findByIdAndEstadoTrue(10L)).thenReturn(Mono.just(existing));
+        when(repository.save(any(Product.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        var result = service.deactivate(10L);
+        verifyNoInteractions(repository);
+
+        StepVerifier.create(result).expectComplete().verify(TIMEOUT);
+
+        var saved = ArgumentCaptor.forClass(Product.class);
+        verify(repository).findByIdAndEstadoTrue(10L);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue()).usingRecursiveComparison().ignoringFields("estado").isEqualTo(existing);
+        assertThat(saved.getValue().isEstado()).isFalse();
         verifyNoMoreInteractions(repository);
     }
 
     @Test
-    void propagatesDeleteFailureInsteadOfCompletingSuccessfully() {
-        var failure = new IllegalStateException("storage failure");
-        when(repository.deleteProductById(10L)).thenReturn(Mono.error(failure));
+    void doesNotWriteWhenDeactivatingAMissingOrInactiveProduct() {
+        when(repository.findByIdAndEstadoTrue(10L)).thenReturn(Mono.empty());
 
-        StepVerifier.create(service.delete(10L)).expectErrorMatches(error -> error == failure).verify(TIMEOUT);
+        StepVerifier.create(service.deactivate(10L)).expectError(ProductNotFoundException.class).verify(TIMEOUT);
+
+        verify(repository).findByIdAndEstadoTrue(10L);
+        verifyNoMoreInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @MethodSource("deactivationFailures")
+    void propagatesDeactivationWriteFailures(Throwable failure) {
+        when(repository.findByIdAndEstadoTrue(10L)).thenReturn(Mono.just(product(10L)));
+        when(repository.save(any(Product.class))).thenReturn(Mono.error(failure));
+
+        StepVerifier.create(service.deactivate(10L)).expectErrorMatches(error -> error == failure).verify(TIMEOUT);
+    }
+
+    @Test
+    void reactivatesAnInactiveProductWithExplicitTruePreservingIdAndVersion() {
+        var inactive = new Product(10L, "TEC-001", "Teclado", "Español", BigDecimal.ONE, 7, false, 3L);
+        when(repository.findById(10L)).thenReturn(Mono.just(inactive));
+        when(repository.save(any(Product.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        var draft = new ProductDraft("TEC-001", "Teclado", "Español", BigDecimal.ONE, 7, true);
+        var result = service.replace(10L, draft);
+        verifyNoInteractions(repository);
+
+        StepVerifier.create(result).assertNext(saved -> {
+            assertThat(saved.isEstado()).isTrue();
+            assertThat(saved).usingRecursiveComparison().ignoringFields("estado").isEqualTo(inactive);
+        }).expectComplete().verify(TIMEOUT);
+        verify(repository).findById(10L);
+        verify(repository).save(any(Product.class));
+        verifyNoMoreInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @MethodSource("inactiveStatesWithoutReactivation")
+    void doesNotEditAnInactiveProductWithoutExplicitReactivation(Boolean estado) {
+        when(repository.findById(10L)).thenReturn(Mono.just(
+                new Product(10L, "TEC-001", "Teclado", "Español", BigDecimal.ONE, 7, false, 3L)));
+        var draft = new ProductDraft("TEC-001", "Teclado", "Español", BigDecimal.ONE, 7, estado);
+
+        StepVerifier.create(service.replace(10L, draft)).expectError(ProductNotFoundException.class).verify(TIMEOUT);
+        verify(repository).findById(10L);
+        verifyNoMoreInteractions(repository);
+    }
+
+    static Stream<Boolean> inactiveStatesWithoutReactivation() {
+        return Stream.of(null, false);
+    }
+
+    static Stream<Throwable> deactivationFailures() {
+        return Stream.of(new IllegalStateException("storage failure"),
+                new OptimisticLockingFailureException("stale product"));
     }
 
     static Stream<Throwable> otherFailures() {
@@ -261,10 +346,9 @@ class ProductServiceTest {
                 new R2dbcDataIntegrityViolationException(null, "23505", 23505));
     }
 
-    private void stubReplacement(Mono<Integer> result) {
+    private void stubReplacement(Mono<Product> result) {
         when(repository.findById(10L)).thenReturn(Mono.just(product(10L)));
-        when(repository.replaceById(10L, "TEC-001", "Teclado", "Español", new BigDecimal("1.00"), 0))
-                .thenReturn(result);
+        when(repository.save(any(Product.class))).thenReturn(result);
     }
 
     private static Throwable skuConflict() {

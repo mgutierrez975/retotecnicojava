@@ -1,8 +1,0 @@
-Revisión final de fase 4: CORRECTA.
-25 pruebas aprobadas, sin fallos, errores ni omitidas.
-Product y ProductRepository implementados sin puerto ni adaptador adicional.
-Esquema idempotente, inicialización obligatoria, H2 por R2DBC en archivo.
-Unicidad, concurrencia, atomicidad de reemplazo y reinicio verificados.
-JAR predeterminado iniciado y archivo data/products.mv.db creado.
-Fuentes y SQL propios sin comentarios ni Javadoc; sin JDBC ni bloqueos explícitos en código de aplicación.
-CRUD HTTP, validación de negocio, cobertura de servicios y Docker pendientes.

@@ -5,16 +5,14 @@ import com.challenge.products.model.ProductDraft;
 import com.challenge.products.model.ValidationIssue;
 import jakarta.validation.Validator;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class ProductValidator {
 
     private final Validator validator;
-
-    public ProductValidator(Validator validator) {
-        this.validator = validator;
-    }
 
     public void validate(ProductDraft draft) {
         var issues = validator.validate(draft).stream()

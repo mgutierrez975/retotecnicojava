@@ -1,9 +1,0 @@
-Revisión final de fase 5: CORRECTA.
-77 pruebas aprobadas, sin fallos, errores ni omitidas.
-Cinco operaciones implementadas y alineadas con OpenAPI.
-CRUD desde JAR sobre H2 en archivo temporal comprobado.
-Normalización, validación, JSON estricto, códigos HTTP, Allow y concurrencia verificados.
-Fallos internos sanitizados; SKU duplicado diferenciado de otros errores.
-Records, Optional, Streams y flujos Mono/Flux presentes.
-Fuentes propias sin comentarios/Javadoc, acceso JDBC, bloqueos ni suscripciones manuales.
-Umbral obligatorio de cobertura pendiente de fase 6; Docker y entrega pendientes de fases 7 y 8.

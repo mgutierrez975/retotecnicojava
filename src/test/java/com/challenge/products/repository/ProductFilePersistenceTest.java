@@ -2,6 +2,8 @@ package com.challenge.products.repository;
 
 import com.challenge.products.ProductsApplication;
 import com.challenge.products.model.Product;
+import com.challenge.products.model.ProductDraft;
+import com.challenge.products.service.ProductService;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.test.StepVerifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,6 +62,51 @@ class ProductFilePersistenceTest {
                     .assertNext(saved -> assertThat(saved.getId()).isGreaterThan(savedId.get()))
                     .expectComplete().verify(TIMEOUT);
             StepVerifier.create(repository.count()).expectNext(2L).expectComplete().verify(TIMEOUT);
+        }
+    }
+
+    @Test
+    void upgradesThePreviousSchemaAndPreservesInactiveStateAcrossRestarts() {
+        var databasePath = directory.resolve("legacy/catalog").toAbsolutePath().toUri().getRawPath();
+        var url = "r2dbc:h2:file:///" + databasePath.replaceFirst("^/(?=[A-Za-z]:/)", "");
+        var savedId = new AtomicLong();
+
+        try (var context = start("--spring.r2dbc.url=" + url,
+                "--spring.sql.init.schema-locations=classpath:schema-before-estado.sql")) {
+            var client = context.getBean(DatabaseClient.class);
+            StepVerifier.create(client.sql("""
+                    INSERT INTO products (sku, name, description, price, stock)
+                    VALUES ('LEGACY-001', 'Existente', 'Conservar', 19.99, 7)
+                    """).fetch().rowsUpdated()).expectNext(1L).expectComplete().verify(TIMEOUT);
+            StepVerifier.create(client.sql("SELECT id FROM products WHERE sku = 'LEGACY-001'")
+                    .map((row, metadata) -> row.get("id", Long.class)).one())
+                    .assertNext(savedId::set).expectComplete().verify(TIMEOUT);
+        }
+
+        try (var context = start("--spring.r2dbc.url=" + url)) {
+            var repository = context.getBean(ProductRepository.class);
+            StepVerifier.create(repository.findByIdAndEstadoTrue(savedId.get())).assertNext(saved -> {
+                assertThat(saved.isEstado()).isTrue();
+                assertThat(saved.getVersion()).isZero();
+                assertThat(saved.getDescription()).isEqualTo("Conservar");
+            }).expectComplete().verify(TIMEOUT);
+            StepVerifier.create(context.getBean(ProductService.class).replace(savedId.get(),
+                            new ProductDraft("LEGACY-001", "Existente", "Conservar", new BigDecimal("19.99"), 7, false)))
+                    .assertNext(saved -> assertThat(saved.isEstado()).isFalse())
+                    .expectComplete().verify(TIMEOUT);
+        }
+
+        try (var context = start("--spring.r2dbc.url=" + url)) {
+            var repository = context.getBean(ProductRepository.class);
+            StepVerifier.create(repository.findById(savedId.get())).assertNext(saved -> {
+                assertThat(saved.isEstado()).isFalse();
+                assertThat(saved.getSku()).isEqualTo("LEGACY-001");
+                assertThat(saved.getPrice()).isEqualByComparingTo("19.99");
+                assertThat(saved.getStock()).isEqualTo(7);
+            }).expectComplete().verify(TIMEOUT);
+            StepVerifier.create(repository.findByIdAndEstadoTrue(savedId.get())).expectComplete().verify(TIMEOUT);
+            StepVerifier.create(repository.findAllByEstadoTrueOrderByIdAsc()).expectComplete().verify(TIMEOUT);
+            StepVerifier.create(repository.count()).expectNext(1L).expectComplete().verify(TIMEOUT);
         }
     }
 

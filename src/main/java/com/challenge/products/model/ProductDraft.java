@@ -24,7 +24,12 @@ public record ProductDraft(
         @DecimalMax(value = "9999999999.99", message = "No debe superar 9999999999.99")
         @Digits(integer = 10, fraction = 2, message = "Admite hasta 10 enteros y 2 decimales") BigDecimal price,
         @NotNull(message = "El stock es obligatorio")
-        @Min(value = 0, message = "Debe ser mayor o igual que cero") Integer stock) {
+        @Min(value = 0, message = "Debe ser mayor o igual que cero") Integer stock,
+        Boolean estado) {
+
+    public ProductDraft(String sku, String name, String description, BigDecimal price, Integer stock) {
+        this(sku, name, description, price, stock, null);
+    }
 
     public ProductDraft {
         sku = Optional.ofNullable(sku).map(String::strip).map(value -> value.toUpperCase(Locale.ROOT))

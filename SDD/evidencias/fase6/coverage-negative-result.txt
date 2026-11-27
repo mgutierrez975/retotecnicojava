@@ -1,1 +1,0 @@
-Rechazo por cobertura baja comprobado. Código de salida Maven: 1. Datos aislados: target/coverage-negative-9e6c779ebb6b4364b40f4f7083b02ef9.exec. Ejecución solo de ProductControllerTest con ProductService simulado; cobertura de servicios menor a 70 %. jacoco.exec positivo conservado sin cambios.

@@ -1,3 +1,5 @@
+param([string]$EvidenceDirectory = 'target/deployment-verification')
+
 $ErrorActionPreference = 'Stop'
 $projectDirectory = Split-Path -Parent $PSScriptRoot
 Push-Location $projectDirectory
@@ -11,7 +13,6 @@ function Invoke-CheckedCompose {
 }
 
 try {
-    $evidenceDirectory = 'SDD/evidencias/fase7'
     New-Item -ItemType Directory -Path $evidenceDirectory -Force | Out-Null
     $mapping = (& docker compose port products 8080).Trim()
     if ($LASTEXITCODE -ne 0 -or $mapping -notmatch ':(\d+)$') {
@@ -93,12 +94,27 @@ try {
             -or $null -ne $replacement.description -or [decimal]$replacement.price -ne 0.01 -or $replacement.stock -ne 0) {
         throw 'PUT no reemplazó correctamente el producto'
     }
-    $deleted = Invoke-WebRequest -Uri $itemUrl -Method Delete
+    $deactivated = Invoke-WebRequest -Uri $itemUrl -Method Delete
     $missing = Invoke-WebRequest -Uri $itemUrl -SkipHttpErrorCheck
     $final = @((Invoke-WebRequest -Uri $baseUrl).Content | ConvertFrom-Json)
-    if ($deleted.StatusCode -ne 204 -or $deleted.RawContentLength -ne 0 -or $missing.StatusCode -ne 404 `
-            -or $final.Count -ne $baseline.Count) {
-        throw 'DELETE no eliminó únicamente el producto de prueba'
+    if ($deactivated.StatusCode -ne 204 -or $deactivated.RawContentLength -ne 0 `
+            -or $missing.StatusCode -ne 404 -or $final.Count -ne $baseline.Count) {
+        throw 'DELETE no desactivó únicamente el producto de prueba'
+    }
+
+    $reactivationBody = @{ sku = $sku; name = 'Actualizado'; price = 0.01; stock = 0; estado = $true } | ConvertTo-Json -Compress
+    $reactivated = Invoke-WebRequest -Uri $itemUrl -Method Put -ContentType 'application/json' -Body $reactivationBody
+    $activeProduct = $reactivated.Content | ConvertFrom-Json
+    $visible = @((Invoke-WebRequest -Uri $baseUrl).Content | ConvertFrom-Json)
+    if ($reactivated.StatusCode -ne 200 -or $activeProduct.id -ne $product.id -or $activeProduct.estado -ne $true `
+            -or $visible.Count -ne $baseline.Count + 1) {
+        throw 'PUT no reactivó el mismo producto'
+    }
+    $deactivatedAgain = Invoke-WebRequest -Uri $itemUrl -Method Delete
+    $missingAgain = Invoke-WebRequest -Uri $itemUrl -SkipHttpErrorCheck
+    $final = @((Invoke-WebRequest -Uri $baseUrl).Content | ConvertFrom-Json)
+    if ($deactivatedAgain.StatusCode -ne 204 -or $missingAgain.StatusCode -ne 404 -or $final.Count -ne $baseline.Count) {
+        throw 'La comprobación no dejó inactivo el producto de prueba'
     }
 
     $summary = [ordered]@{
@@ -112,10 +128,10 @@ try {
         volumeBefore = $volumeBefore
         volumeAfter = $volumeAfter
         persistedProductId = $product.id
-        fixtureDeleted = $true
+        fixtureDeactivated = $true
         initialProductCount = $baseline.Count
         finalProductCount = $final.Count
-        statuses = @{ create = 201; list = 200; readAfterRecreate = 200; replace = 200; delete = 204; missing = 404; duplicate = 409; invalid = 400 }
+        statuses = @{ create = 201; list = 200; readAfterRecreate = 200; replace = 200; deactivate = 204; reactivate = 200; deactivateAgain = 204; missing = 404; duplicate = 409; invalid = 400 }
     }
     $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$evidenceDirectory/compose-verification.json" -Encoding utf8
     Invoke-CheckedCompose -ComposeArguments @('logs', '--no-color', 'products') *> "$evidenceDirectory/container-final.log"

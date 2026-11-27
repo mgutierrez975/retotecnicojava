@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: com.challenge.products.controller.ProductControllerTest
--------------------------------------------------------------------------------
-Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.127 s -- in com.challenge.products.controller.ProductControllerTest

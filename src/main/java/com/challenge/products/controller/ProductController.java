@@ -5,6 +5,7 @@ import com.challenge.products.dto.ProductResponse;
 import com.challenge.products.service.ProductService;
 import java.net.URI;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -18,14 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 @RestController
+@RequiredArgsConstructor
 @RequestMapping(value = "/api/v1/products", produces = MediaType.APPLICATION_JSON_VALUE)
 public class ProductController {
 
     private final ProductService service;
-
-    public ProductController(ProductService service) {
-        this.service = service;
-    }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public Mono<ResponseEntity<ProductResponse>> create(@RequestBody Mono<ProductInput> input) {
@@ -54,7 +52,7 @@ public class ProductController {
 
     @DeleteMapping("/{id}")
     public Mono<ResponseEntity<Void>> delete(@PathVariable String id) {
-        return Mono.defer(() -> service.delete(ProductIdParser.parse(id)))
+        return Mono.defer(() -> service.deactivate(ProductIdParser.parse(id)))
                 .thenReturn(ResponseEntity.noContent().build());
     }
 }

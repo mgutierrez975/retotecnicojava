@@ -30,7 +30,7 @@ class ProductApiFailureTest {
 
     @Test
     void returnsSanitized500ForReadFailureBeforeWritingAList() {
-        when(repository.findAllByOrderByIdAsc())
+        when(repository.findAllByEstadoTrueOrderByIdAsc())
                 .thenReturn(Flux.error(new IllegalStateException("SQL private_table C:/private/password")));
 
         client.get().uri("/api/v1/products").exchange().expectStatus().is5xxServerError()

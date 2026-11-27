@@ -62,6 +62,7 @@ class ProductApiTest {
         var created = result.getResponseBody();
         assertThat(created).isNotNull();
         assertThat(created.id()).isPositive();
+        assertThat(created.estado()).isTrue();
         assertThat(created.sku()).isEqualTo("TEC-001");
         assertThat(created.name()).isEqualTo("Teclado mecánico");
         assertThat(created.description()).isEqualTo("Español");
@@ -84,12 +85,22 @@ class ProductApiTest {
                 .consumeWith(response -> assertThat(new String(response.getResponseBody(),
                         java.nio.charset.StandardCharsets.UTF_8)).contains("\"description\":null"));
 
-        client.delete().uri(location).exchange().expectStatus().isNoContent().expectBody().isEmpty();
+        client.put().uri(location).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(replacement.put("estado", false))
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$.estado").isEqualTo(false);
         client.get().uri(location).exchange().expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("PRODUCT_NOT_FOUND");
+        client.put().uri(location).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(replacement.putNull("estado"))
+                .exchange().expectStatus().isNotFound();
         client.delete().uri(location).exchange().expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("PRODUCT_NOT_FOUND");
         client.get().uri(BASE).exchange().expectStatus().isOk().expectBody().json("[]");
+        StepVerifier.create(repository.findById(created.id())).assertNext(stored -> {
+            assertThat(stored.isEstado()).isFalse();
+            assertThat(stored.getName()).isEqualTo("Reemplazo");
+        }).expectComplete().verify(Duration.ofSeconds(10));
+        assertCount(1);
     }
 
     @Test
@@ -249,6 +260,116 @@ class ProductApiTest {
         assertCount(1);
     }
 
+    @Test
+    void listsOnlyActiveProductsWhenTheDatabaseContainsBothStates() {
+        var active = create(payload().put("sku", "ACTIVE-001").put("estado", true));
+        var inactive = create(payload().put("sku", "INACTIVE-001").put("estado", false));
+
+        assertThat(inactive.estado()).isFalse();
+        client.get().uri(BASE).exchange().expectStatus().isOk()
+                .expectBodyList(ProductResponse.class).hasSize(1).contains(active);
+        client.get().uri(BASE + "/" + inactive.id()).exchange().expectStatus().isNotFound();
+        assertCount(2);
+    }
+
+    @Test
+    void retainsStateWhenPutOmitsItOrSendsNull() {
+        var created = create(payload().putNull("estado"));
+        assertThat(created.estado()).isTrue();
+
+        client.put().uri(BASE + "/" + created.id()).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload().putNull("estado")).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.estado").isEqualTo(true);
+        client.put().uri(BASE + "/" + created.id()).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload()).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.estado").isEqualTo(true);
+    }
+
+    @Test
+    void reservesTheSkuOfAnInactiveProduct() {
+        var created = create(payload());
+        client.put().uri(BASE + "/" + created.id()).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload().put("estado", false)).exchange().expectStatus().isOk();
+
+        client.post().uri(BASE).contentType(MediaType.APPLICATION_JSON).bodyValue(payload())
+                .exchange().expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("SKU_ALREADY_EXISTS");
+        assertCount(1);
+    }
+
+    @Test
+    void deleteByIdOnlyDeactivatesAndPreservesTheStoredProduct() {
+        var created = create(payload());
+
+        client.delete().uri(BASE + "/" + created.id()).exchange()
+                .expectStatus().isNoContent().expectBody().isEmpty();
+
+        StepVerifier.create(repository.findById(created.id())).assertNext(stored -> {
+            assertThat(stored.isEstado()).isFalse();
+            assertThat(stored.getId()).isEqualTo(created.id());
+            assertThat(stored.getSku()).isEqualTo(created.sku());
+            assertThat(stored.getName()).isEqualTo(created.name());
+            assertThat(stored.getDescription()).isEqualTo(created.description());
+            assertThat(stored.getPrice()).isEqualByComparingTo(created.price());
+            assertThat(stored.getStock()).isEqualTo(created.stock());
+        }).expectComplete().verify(Duration.ofSeconds(10));
+        assertCount(1);
+        client.get().uri(BASE).exchange().expectStatus().isOk().expectBody().json("[]");
+        client.get().uri(BASE + "/" + created.id()).exchange().expectStatus().isNotFound();
+        client.delete().uri(BASE + "/" + created.id()).exchange().expectStatus().isNotFound();
+        client.post().uri(BASE).contentType(MediaType.APPLICATION_JSON).bodyValue(payload())
+                .exchange().expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("SKU_ALREADY_EXISTS");
+    }
+
+    @Test
+    void reactivatesADeletedProductWithPutAndMakesItVisibleAgain() {
+        var created = create(payload());
+        var uri = BASE + "/" + created.id();
+        client.delete().uri(uri).exchange().expectStatus().isNoContent();
+        client.get().uri(uri).exchange().expectStatus().isNotFound();
+        client.get().uri(BASE).exchange().expectStatus().isOk().expectBody().json("[]");
+
+        client.put().uri(uri).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload().put("estado", true)).exchange().expectStatus().isOk()
+                .expectBody(ProductResponse.class).isEqualTo(created);
+
+        client.get().uri(uri).exchange().expectStatus().isOk()
+                .expectBody(ProductResponse.class).isEqualTo(created);
+        client.get().uri(BASE).exchange().expectStatus().isOk()
+                .expectBodyList(ProductResponse.class).hasSize(1).contains(created);
+        assertCount(1);
+        StepVerifier.create(repository.findById(created.id())).assertNext(stored -> {
+            assertThat(stored.isEstado()).isTrue();
+            assertThat(stored.getVersion()).isEqualTo(2L);
+        }).expectComplete().verify(Duration.ofSeconds(10));
+    }
+
+    @Test
+    void failedReactivationDoesNotChangeTheInactiveProduct() {
+        var created = create(payload());
+        var other = create(payload().put("sku", "OTHER-001"));
+        var uri = BASE + "/" + created.id();
+        client.delete().uri(uri).exchange().expectStatus().isNoContent();
+
+        client.put().uri(uri).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload().put("estado", true).put("stock", -1))
+                .exchange().expectStatus().isBadRequest();
+        client.put().uri(uri).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload().put("estado", true).put("sku", other.sku()))
+                .exchange().expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("SKU_ALREADY_EXISTS");
+
+        client.get().uri(uri).exchange().expectStatus().isNotFound();
+        StepVerifier.create(repository.findById(created.id())).assertNext(stored -> {
+            assertThat(stored.isEstado()).isFalse();
+            assertThat(stored.getSku()).isEqualTo(created.sku());
+            assertThat(stored.getStock()).isEqualTo(created.stock());
+            assertThat(stored.getVersion()).isEqualTo(1L);
+        }).expectComplete().verify(Duration.ofSeconds(10));
+        assertCount(2);
+    }
+
     static Stream<Arguments> invalidFields() {
         var nodes = JsonNodeFactory.instance;
         var values = Stream.of(
@@ -285,7 +406,10 @@ class ProductApiTest {
                 payload().put("stock", 1.5).toString(), payload().put("stock", 2147483648L).toString(),
                 payload().put("id", 1).toString(), payload().put("unknown", "value").toString(),
                 payload().put("sku", 123).toString(), payload().put("name", 123).toString(),
-                payload().put("description", true).toString(), payload().put("price", true).toString());
+                payload().put("description", true).toString(), payload().put("price", true).toString(),
+                payload().put("estado", 0).toString(), payload().put("estado", 1).toString(),
+                payload().put("estado", 0.5).toString(), payload().put("estado", "false").toString(),
+                payload().put("estado", "").toString(), payload().put("version", 0).toString());
     }
 
     private ProductResponse create(ObjectNode body) {

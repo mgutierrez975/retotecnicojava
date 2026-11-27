@@ -1,8 +1,0 @@
-Revisión final de fase 6: CORRECTA.
-124 pruebas aprobadas; 48/48 líneas de servicios cubiertas (100 %).
-JaCoCo exige al menos 70 % en todas las clases service, incluido ProductValidator, sin exclusiones.
-Build normal correcto; rechazo real por cobertura de 0 % comprobado con archivo aislado.
-Datos de cobertura ausentes rechazados por Maven Enforcer.
-Contadores e informes correctos conservados separados de las pruebas negativas.
-Código propio sin comentarios ni Javadoc; código de aplicación y contrato HTTP sin cambios.
-Fases 0 a 6 completadas; Docker y entrega pendientes de fases 7 y 8.

@@ -5,7 +5,12 @@ CREATE TABLE IF NOT EXISTS products (
     description VARCHAR(1000),
     price DECIMAL(12, 2) NOT NULL,
     stock INTEGER NOT NULL,
+    estado BOOLEAN DEFAULT TRUE NOT NULL,
+    version BIGINT DEFAULT 0 NOT NULL,
     CONSTRAINT uq_products_sku UNIQUE (sku),
     CONSTRAINT ck_products_price CHECK (price >= 0.01),
     CONSTRAINT ck_products_stock CHECK (stock >= 0)
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS estado BOOLEAN DEFAULT TRUE NOT NULL;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS version BIGINT DEFAULT 0 NOT NULL;

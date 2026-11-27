@@ -1,8 +1,0 @@
-Revisión estructural de fase 1: CORRECTA
-JSON legible, OpenAPI 3.0.3.
-Operaciones únicas: 5.
-Referencias internas resueltas: 34.
-204 sin cuerpo. ID solo de salida. Campos obligatorios y rechazo de propiedades adicionales comprobados.
-8 reglas de negocio, 13 requisitos técnicos, 22 criterios de aceptación y 16 requisitos PDF identificados.
-Relectura del PDF y contraste manual con matriz realizados.
-Esta revisión no es una validación completa contra el metaesquema oficial OpenAPI ni una prueba del microservicio.

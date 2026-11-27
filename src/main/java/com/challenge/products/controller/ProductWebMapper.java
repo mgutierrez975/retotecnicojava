@@ -11,11 +11,12 @@ public final class ProductWebMapper {
     }
 
     public static ProductDraft toDraft(ProductInput input) {
-        return new ProductDraft(input.sku(), input.name(), input.description(), input.price(), input.stock());
+        return new ProductDraft(input.sku(), input.name(), input.description(), input.price(), input.stock(),
+                input.estado());
     }
 
     public static ProductResponse toResponse(Product product) {
         return new ProductResponse(product.getId(), product.getSku(), product.getName(), product.getDescription(),
-                product.getPrice(), product.getStock());
+                product.getPrice(), product.getStock(), product.isEstado());
     }
 }

@@ -27,6 +27,7 @@ import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -91,7 +92,7 @@ class ProductControllerTest {
 
         client.get().uri(BASE + "/42").exchange().expectStatus().isOk()
                 .expectBody(ProductResponse.class)
-                .isEqualTo(new ProductResponse(42L, "TEC-001", "Teclado", null, new BigDecimal("1.00"), 0));
+                .isEqualTo(new ProductResponse(42L, "TEC-001", "Teclado", null, new BigDecimal("1.00"), 0, true));
         verify(service).findById(42L);
     }
 
@@ -109,11 +110,41 @@ class ProductControllerTest {
     }
 
     @Test
-    void returns204OnlyAfterDeleteCompletes() {
-        when(service.delete(42L)).thenReturn(Mono.empty());
+    void deactivatesByIdWithoutARequestBodyAndReturns204() {
+        when(service.deactivate(42L)).thenReturn(Mono.empty());
 
         client.delete().uri(BASE + "/42").exchange().expectStatus().isNoContent().expectBody().isEmpty();
-        verify(service).delete(42L);
+
+        verify(service).deactivate(42L);
+    }
+
+    @ParameterizedTest
+    @MethodSource("deactivationErrors")
+    void returnsAnErrorWhenDeactivationFails(Throwable error, int status, String code) {
+        when(service.deactivate(42L)).thenReturn(Mono.error(error));
+
+        client.delete().uri(BASE + "/42").exchange().expectStatus().isEqualTo(status)
+                .expectBody().jsonPath("$.code").isEqualTo(code);
+    }
+
+    static Stream<Arguments> deactivationErrors() {
+        return Stream.of(
+                Arguments.of(new ProductNotFoundException(), 404, "PRODUCT_NOT_FOUND"),
+                Arguments.of(new OptimisticLockingFailureException("stale product"), 409, "PRODUCT_CONFLICT"),
+                Arguments.of(new IllegalStateException("storage failure"), 500, "INTERNAL_ERROR"));
+    }
+
+    @Test
+    void passesFalseStateToReplacementAndReturnsIt() {
+        when(service.replace(eq(42L), any())).thenReturn(Mono.just(product().withDraft(
+                new ProductDraft("TEC-001", "Teclado", null, new BigDecimal("1.00"), 0, false))));
+
+        client.put().uri(BASE + "/42").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"sku\":\"TEC-001\",\"name\":\"Teclado\",\"price\":1.00,\"stock\":0,\"estado\":false}")
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$.estado").isEqualTo(false);
+        var draft = ArgumentCaptor.forClass(ProductDraft.class);
+        verify(service).replace(eq(42L), draft.capture());
+        assertThat(draft.getValue().estado()).isFalse();
     }
 
     @ParameterizedTest
@@ -179,6 +210,7 @@ class ProductControllerTest {
                         400, "VALIDATION_ERROR"),
                 Arguments.of(new ProductNotFoundException(), 404, "PRODUCT_NOT_FOUND"),
                 Arguments.of(new DuplicateSkuException(new IllegalStateException()), 409, "SKU_ALREADY_EXISTS"),
+                Arguments.of(new OptimisticLockingFailureException("stale product"), 409, "PRODUCT_CONFLICT"),
                 Arguments.of(new IllegalStateException("private storage detail"), 500, "INTERNAL_ERROR"));
     }
 
